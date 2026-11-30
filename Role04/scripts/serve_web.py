@@ -3,6 +3,7 @@ import argparse
 import atexit
 import json
 import os
+import errno
 import mimetypes
 import shutil
 import threading
@@ -14,6 +15,7 @@ from urllib.parse import urlsplit, unquote, parse_qs
 from email.parser import BytesParser
 from email.policy import default as email_policy
 from search_api import BusyError, MAX_UPLOAD
+from platform_support import acquire_server_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -231,20 +233,13 @@ def main():
             from prepare_search import prepare
             prepare()
         lock_path = args.engine_dir.resolve().parent / '.gui-server.lock'
-        if lock_path.is_file():
-            try:
-                process_id = int(lock_path.read_text())
-                os.kill(process_id, 0)
-            except ProcessLookupError:
-                lock_path.unlink()
-            except (ValueError, PermissionError):
-                raise SystemExit('실행 잠금 파일을 확인하세요: ' + str(lock_path))
-            else:
-                raise SystemExit('이 데이터의 GUI가 이미 실행 중입니다. Context Search 실행 파일로 기존 화면을 여세요.')
-        descriptor = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        with os.fdopen(descriptor, 'w') as stream:
-            stream.write(str(os.getpid()))
-        atexit.register(lambda: lock_path.unlink(missing_ok=True))
+        try:
+            server_lock = acquire_server_lock(lock_path)
+        except OSError as error:
+            if error.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise SystemExit('이 데이터의 GUI가 이미 실행 중이거나 잠금 파일에 접근할 수 없습니다: ' + str(lock_path)) from error
+            raise
+        atexit.register(server_lock.close)
         os.environ.setdefault('HF_HOME', str(ROOT / 'runtime' / 'hf-cache'))
         from search_api import SearchService
         print('검색 엔진 준비 중입니다. 첫 실행은 모델 다운로드가 필요합니다.', flush=True)

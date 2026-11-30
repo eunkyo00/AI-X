@@ -17,6 +17,8 @@ import uuid
 from contextlib import closing
 from datetime import datetime
 
+from platform_support import stage_directory, python_environment
+
 MAX_UPLOAD = 25 * 1024 * 1024
 UPLOAD_EXTENSIONS = {'.pdf', '.csv', '.tsv', '.xlsx', '.txt', '.py', '.r', '.docx', '.pptx', '.md', '.json', '.ipynb', '.html', '.css', '.js', '.sql'}
 
@@ -68,7 +70,7 @@ class SearchService:
         source = self.engine_dir / 'search_engine.py'
         if not source.is_file():
             raise FileNotFoundError('검색 엔진이 없습니다. 처음 설치 실행 파일을 실행하세요.')
-        subprocess.run([sys.executable, str(self.engine_dir / 'refresh_search.py'), '--build-index'], check=True)
+        subprocess.run([sys.executable, str(self.engine_dir / 'refresh_search.py'), '--build-index'], check=True, env=python_environment())
         self.module = load_module(source, 'role01_search_engine')
         self.engine = self.module.SearchEngine()
         self.original_root = (self.engine_dir / 'dataset' / 'files').resolve()
@@ -327,15 +329,15 @@ class SearchService:
                     if source.suffix in ('.csv', '.json'):
                         shutil.copy2(source, two / source.name)
                     elif source.is_dir() and source.name.endswith(('artifacts', 'artifacts_v3')):
-                        (two / source.name).symlink_to(source, target_is_directory=True)
+                        stage_directory(source, two / source.name)
                 one = stage / 'Role01'
                 for name in ('metadata.csv', 'extracted_text.csv', 'file_relations.csv', '.extraction_cache.json'):
                     shutil.copy2(self.engine_dir / name, one / name)
                 state = self.engine_dir / '.file_id_state.json'
                 if state.is_file():
                     shutil.copy2(state, one / state.name)
-                (one / 'dataset').symlink_to(self.engine_dir / 'dataset', target_is_directory=True)
-                (one / 'embedding_cache').symlink_to(self.engine_dir / 'embedding_cache', target_is_directory=True)
+                stage_directory(self.engine_dir / 'dataset', one / 'dataset')
+                stage_directory(self.engine_dir / 'embedding_cache', one / 'embedding_cache')
                 shutil.copy2(self.backend / 'update_data.py', stage / 'update_data.py')
                 old_audit = self.backend / 'Role03' / 'output' / 'audit.csv'
                 if old_audit.is_file():
@@ -358,7 +360,7 @@ class SearchService:
                         command = [sys.executable, '-u', str(script)]
                         if script.name == 'refresh_workspace.py':
                             command += ['--root', str(stage)]
-                        subprocess.run(command, cwd=stage, stdout=log, stderr=subprocess.STDOUT, check=True)
+                        subprocess.run(command, cwd=stage, stdout=log, stderr=subprocess.STDOUT, check=True, env=python_environment())
                 # Latest Role02 classifiers consume the staged texts. Qwen is
                 # optional locally; retain supplied descriptions when unavailable.
                 with (one / 'extracted_text.csv').open(encoding='utf-8-sig', newline='') as stream:
@@ -386,19 +388,19 @@ class SearchService:
                         qwen = False
                     if qwen:
                         self._set_job(job_id, phase='Qwen 파일 설명 생성')
-                        subprocess.run([sys.executable, str(two / 'description_generator.py')], stdout=log, stderr=subprocess.STDOUT, check=True)
+                        subprocess.run([sys.executable, str(two / 'description_generator.py')], stdout=log, stderr=subprocess.STDOUT, check=True, env=python_environment())
                     else:
                         warnings.append('Qwen3.5:4b가 실행되지 않아 새 AI 설명은 생성하지 않았습니다. 기존 설명과 본문 검색을 사용합니다.')
                     self._set_job(job_id, phase='프로젝트·역할·시간 분류')
-                    subprocess.run([sys.executable, str(two / 'classify_metadata.py')], stdout=log, stderr=subprocess.STDOUT, check=True)
+                    subprocess.run([sys.executable, str(two / 'classify_metadata.py')], stdout=log, stderr=subprocess.STDOUT, check=True, env=python_environment())
                     self._set_job(job_id, phase='설명 반영 검색 인덱스 갱신')
-                    subprocess.run([sys.executable, str(one / 'refresh_search.py'), '--build-index'], stdout=log, stderr=subprocess.STDOUT, check=True)
+                    subprocess.run([sys.executable, str(one / 'refresh_search.py'), '--build-index'], stdout=log, stderr=subprocess.STDOUT, check=True, env=python_environment())
                 recommendations = one / 'file_relations_v5.py'
                 if recommendations.is_file():
                     self._set_job(job_id, phase='복합 맥락 추천 갱신')
                     with log_path.open('a', encoding='utf-8') as log:
                         subprocess.run([sys.executable, str(recommendations)], cwd=stage,
-                                       stdout=log, stderr=subprocess.STDOUT, check=True)
+                                       stdout=log, stderr=subprocess.STDOUT, check=True, env=python_environment())
                 self._set_job(job_id, phase='새 검색 데이터 검증')
                 candidate_module = load_module(one / 'search_engine.py', 'candidate_' + job_id)
                 candidate = candidate_module.SearchEngine()

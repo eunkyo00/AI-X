@@ -118,7 +118,7 @@ export class WorkspaceUI {
     document.querySelector('#library-description').textContent=this.mode==='demo'?'예시 파일 목록입니다. 실제 파일은 파일 등록에서 보관하세요.':this.mode==='local'?'이 브라우저에 보관한 실제 파일입니다. 브라우저 데이터를 지우면 보관본도 삭제됩니다.':'팀원 API가 반환한 파일 목록입니다.';
     document.querySelector('#refresh-index').hidden=!bundled;
     document.querySelector('#watch-folders').hidden=!bundled;
-    document.querySelector('#registration-note').textContent=bundled?'PDF · CSV · TSV · XLSX · PPTX · DOCX · TXT · Python · R · MD · JSON · IPYNB · HTML · CSS · JS · SQL를 등록할 수 있습니다. 이미지·OCR 전용 문서는 지원하지 않습니다.':'브라우저 보관은 AI 검색 인덱싱을 수행하지 않습니다.';
+    document.querySelector('#registration-note').textContent=bundled?'PDF · CSV · TSV · XLSX · PPTX · DOCX · TXT · Python · R · MD · JSON · IPYNB · HTML · CSS · JS · SQL를 등록할 수 있습니다. 이미지 전용 문서는 지원하지 않습니다.':'브라우저 보관은 AI 검색 인덱싱을 수행하지 않습니다.';
     this.renderQueue();
   }
   async navigate(page) {
