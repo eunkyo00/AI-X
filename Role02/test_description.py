@@ -1,4 +1,4 @@
-
+# Role01이 구현함
 from description_generator import generate_description
 
 # 테스트용 파일
